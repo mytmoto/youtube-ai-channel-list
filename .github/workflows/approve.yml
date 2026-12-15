@@ -1,0 +1,40 @@
+name: Add approved channel to list
+on:
+  issues:
+    types: [labeled]
+permissions:
+  contents: write
+  issues: write
+jobs:
+  add:
+    if: github.event.label.name == 'approved'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Append channel
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+          NUM: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          text="$TITLE
+          $BODY"
+          id=$(printf '%s' "$text" | grep -oE 'UC[A-Za-z0-9_-]{22}' | head -1 || true)
+          handle=$(printf '%s' "$text" | grep -oE '@[A-Za-z0-9._-]{3,}' | grep -v '@users' | head -1 || true)
+          name=$(printf '%s' "$text" | sed -n 's/^Channel name: *//p' | head -1 | tr -d '\r#')
+          if [ -z "$id" ] && [ -z "$handle" ]; then
+            gh issue comment "$NUM" --body "Could not find a channel ID (UC...) or @handle in this issue. Add one and re-apply the label."
+            exit 1
+          fi
+          key="${id:-$handle}"
+          if grep -qiF "$key" list.txt; then
+            gh issue close "$NUM" --comment "Already on the list."
+            exit 0
+          fi
+          printf '%s %s # %s\n' "$id" "$handle" "$name" | sed 's/^ *//; s/  */ /g' >> list.txt
+          git config user.name "list-bot"
+          git config user.email "list-bot@users.noreply.github.com"
+          git commit -am "Add $key (#$NUM)"
+          git push
+          gh issue close "$NUM" --comment "Added to the list. Apps pick it up within 12 hours."
