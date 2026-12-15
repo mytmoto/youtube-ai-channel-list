@@ -110,9 +110,10 @@ def check(num):
     for vid in videos[:3]:
         try:
             found, h, oid = check_video(vid)
-            handle = handle or h
             if oid:
                 owner_ids.add(oid)
+            if not handle and h and (not cid or oid == cid):
+                handle = h
             tags = {"yt": "YouTube's own **AI / altered content label**", "desc": "the description **says it was made with AI**"}
             notes.append(f"- [`{vid}`](https://www.youtube.com/watch?v={vid}): " + (", ".join(tags[f] for f in found) if found else "no AI label or disclosure found"))
             signals.update(found)
