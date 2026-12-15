@@ -4,7 +4,7 @@ A community-reviewed list of YouTube channels that mainly publish AI-generated c
 Any app, browser extension or blocklist may use it (see License). It is the built-in community list of **RealTube**, an Android TV app based on SmartTube.
 
 - List file: [`list.txt`](list.txt) – one channel per line, by channel ID (exact match, no false hits on look-alike names)
-- Raw URL for apps: `https://raw.githubusercontent.com/OWNER/youtube-ai-channel-list/main/list.txt`
+- Raw URL for apps: `https://raw.githubusercontent.com/mytmoto/youtube-ai-channel-list/main/list.txt`
 
 ## What belongs on the list
 
@@ -19,14 +19,27 @@ A channel does **not** qualify if it only discusses or reviews AI, uses AI tools
 
 New AI channels appear every day, so this list is never finished. If you come across a channel, or even a single video, that you think is AI-generated, please submit it for review:
 
-1. **From the RealTube app:** "Report channel to community AI list" in the video's menu.
+1. **From the RealTube app:** "Report channel as AI" in the video's menu. One click, no account needed.
 2. **On GitHub:** open an issue with the [*Report AI channel or video*](../../issues/new/choose) form. A channel link, @handle or a single video link is enough.
 
 ## How reports are reviewed
 
-Each channel gets one issue; repeated reports are added to it as a count.
-A maintainer checks the example video, then adds the label **`approved`** – the channel is appended to `list.txt` automatically, and apps using the list pick it up within 12 hours.
-Label **`rejected`** to close a report without adding it. If a channel was added by mistake, open a report saying so; removing its line from `list.txt` takes it off the list for everyone.
+Each channel gets one issue; repeated reports are added to it and counted.
+
+**Automatic check.** Within a minute of a report, a bot looks at the example video(s) and posts one summary comment:
+- whether YouTube itself shows its **AI / altered content** label on the video,
+- whether the description says it was **made with AI** (Sora, Veo, Kling, Suno, ElevenLabs…),
+- whether the channel is already on **AiSList** or **DeSlop**, and how many people reported it.
+
+If YouTube labels the video as AI, or the channel is already confirmed on AiSList, the report is **approved automatically**. Everything else gets the `needs-review` label.
+
+**Reviewing by hand.** Open the [issues waiting for review](../../issues?q=is%3Aopen+label%3Aneeds-review), watch the example video, and reply:
+- **`/approve`** – adds the channel to `list.txt` and closes the issue (apps pick it up within 12 hours)
+- **`/reject`** – closes it without adding
+
+This works from the GitHub mobile app, and adding the `approved` or `rejected` label does the same. Labels like `many-reports` and `ai-in-description` help you pick the clearest cases first.
+To turn automatic approval off, add a repository variable `AUTO_APPROVE` = `off` (Settings → Secrets and variables → Actions → Variables).
+If a channel was added by mistake, open a report saying so; removing its line from `list.txt` takes it off the list for everyone.
 
 ## License
 

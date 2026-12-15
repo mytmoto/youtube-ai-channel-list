@@ -1,0 +1,45 @@
+name: Review reports
+on:
+  issues:
+    types: [opened, labeled]
+  issue_comment:
+    types: [created]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: list-review
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'issues' && github.event.action == 'opened') ||
+      (github.event_name == 'issues' && (github.event.label.name == 'approved' || github.event.label.name == 'rejected')) ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request && (
+        startsWith(github.event.comment.body, 'Another report from the app') ||
+        ((startsWith(github.event.comment.body, '/approve') || startsWith(github.event.comment.body, '/reject')) &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))))
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTO_APPROVE: ${{ vars.AUTO_APPROVE || 'on' }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+          COMMENT: ${{ github.event.comment.body }}
+          NUM: ${{ github.event.issue.number }}
+        run: |
+          case "$EVENT:$ACTION" in
+            issues:opened) python3 scripts/review.py check "$NUM" ;;
+            issues:labeled)
+              if [ "$LABEL" = approved ]; then python3 scripts/review.py add "$NUM"; else python3 scripts/review.py reject "$NUM"; fi ;;
+            issue_comment:*)
+              case "$COMMENT" in
+                /approve*) python3 scripts/review.py add "$NUM" ;;
+                /reject*)  python3 scripts/review.py reject "$NUM" ;;
+                *)         python3 scripts/review.py check "$NUM" ;;
+              esac ;;
+          esac
