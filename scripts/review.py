@@ -164,12 +164,21 @@ def add(num, cid=None, handle=None):
         msg = "Added to the list. RealTube users pick it up within 12 hours."
     else:
         msg = "Already on the list."
+    done_label(num)
     gh(f"/issues/{num}/labels", {"labels": ["approved"]}, "POST")
     gh(f"/issues/{num}/comments", {"body": msg}, "POST")
     gh(f"/issues/{num}", {"state": "closed", "state_reason": "completed"}, "PATCH")
 
 
+def done_label(num):
+    try:
+        gh(f"/issues/{num}/labels/needs-review", method="DELETE")
+    except Exception:
+        pass
+
+
 def reject(num):
+    done_label(num)
     gh(f"/issues/{num}/labels", {"labels": ["rejected"]}, "POST")
     gh(f"/issues/{num}", {"state": "closed", "state_reason": "not_planned"}, "PATCH")
 
