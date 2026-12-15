@@ -15,14 +15,18 @@ A channel qualifies when most of its uploads are made with generative AI, for ex
 
 A channel does **not** qualify if it only discusses or reviews AI, uses AI tools occasionally, or uses AI for light editing (captions, cleanup, translation).
 
-## How channels get added
+## An ongoing effort: send in what you find
 
-1. **From the app:** "Mark channel as AI" sends an anonymous report (channel, one example video) through the relay. No account needed.
-2. **On GitHub:** open an issue with the *Report AI channel* form.
+New AI channels appear every day, so this list is never finished. If you come across a channel, or even a single video, that you think is AI-generated, please submit it for review:
 
-Each report becomes one issue per channel; repeated reports are added to the same issue as a count.
-A maintainer checks the example video, then adds the label **`approved`** – the channel is appended to `list.txt` automatically.
-Label **`rejected`** to close a report without adding it. To remove a channel later, delete its line.
+1. **From the RealTube app:** "Report channel to community AI list" in the video's menu.
+2. **On GitHub:** open an issue with the [*Report AI channel or video*](../../issues/new/choose) form. A channel link, @handle or a single video link is enough.
+
+## How reports are reviewed
+
+Each channel gets one issue; repeated reports are added to it as a count.
+A maintainer checks the example video, then adds the label **`approved`** – the channel is appended to `list.txt` automatically, and apps using the list pick it up within 12 hours.
+Label **`rejected`** to close a report without adding it. If a channel was added by mistake, open a report saying so; removing its line from `list.txt` takes it off the list for everyone.
 
 ## License
 

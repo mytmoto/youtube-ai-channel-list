@@ -1,27 +1,32 @@
-name: Report AI channel
-description: Suggest a YouTube channel that mainly publishes AI-generated content
-title: "AI channel: "
+name: Report AI channel or video
+description: Submit a YouTube channel or a single video you think is AI-generated, for review
+title: "AI report: "
 labels: ["report"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping! Blocking AI content is an ongoing effort, and every report is reviewed by a person.
+        Channels that **mainly** publish AI-generated content are added to the list. A single video is welcome too: it helps us find and check its channel.
   - type: input
     id: channel
     attributes:
-      label: Channel
+      label: Channel (optional if you give a video)
       description: Channel URL, @handle or channel ID (UC...)
-    validations: { required: true }
   - type: input
     id: evidence
     attributes:
-      label: Example video
-      description: Link to a video that shows the AI use
+      label: Video
+      description: Link to a video that you think is AI-generated
     validations: { required: true }
   - type: dropdown
     id: reason
     attributes:
-      label: What is AI-generated?
+      label: What seems AI-generated?
       multiple: true
       options: [Voice / narration, Video / images / animation, Music / singing, Script / mass-produced content, Not sure]
   - type: textarea
     id: notes
     attributes:
       label: Notes
+      description: Anything that helped you spot it (optional)
