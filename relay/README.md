@@ -4,7 +4,7 @@ Receives one-click reports from RealTube and files them as issues in the list re
 
 ## Setup (one time, ~10 minutes)
 1. Create a free Cloudflare account, then on your PC: `npm install -g wrangler` and `wrangler login`.
-2. `wrangler kv namespace create LIMITS` and paste the printed `id` into `wrangler.toml`.
+2. The KV namespace `realtube-relay-limits` already exists and its id is in `wrangler.toml`.
 3. On GitHub, create a **fine-grained personal access token**: only the `youtube-ai-channel-list` repository,
    permission **Issues: Read and write**, nothing else. Then run `wrangler secret put GITHUB_TOKEN` and paste it there
    (it goes straight to Cloudflare).
