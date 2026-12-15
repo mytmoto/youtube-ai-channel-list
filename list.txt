@@ -2,3 +2,4 @@
 # Format: one channel per line:  <channel ID>  @<handle>  # <channel name>
 # Lines starting with # are comments. Entries are added by maintainers after review (see README).
 UCWtaF1n1ptl1MMVujQobO-g @states2050 # States 2050
+UCZpgnpHlOkkvJtx0ckUyKRg # WildTops
