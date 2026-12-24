@@ -1,0 +1,2 @@
+# Channels several RealTube users reported as AI that are still waiting for review.
+# Apps may tag or hide these as "probably AI". Maintained automatically.

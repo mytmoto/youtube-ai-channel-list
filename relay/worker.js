@@ -1,5 +1,5 @@
 // RealTube report relay (Cloudflare Worker).
-// The app POSTs {channelId, name, videoId, device} to /report. The Worker files or updates
+// The app POSTs {type, channelId, name, videoId, device} to /report. type is "report" (AI) or "notai" (false positive). The Worker files or updates
 // one GitHub issue per channel in the list repo, so app users never need a GitHub account.
 // Secrets (set with `wrangler secret put`): GITHUB_TOKEN (fine-grained token: Issues read/write on the list repo only)
 // Vars (wrangler.toml): REPO = "owner/youtube-ai-channel-list"
@@ -20,6 +20,7 @@ export default {
     const videoId = String(b.videoId || "");
     const name = String(b.name || "").replace(/[\r\n#<>`@]/g, " ").trim().slice(0, 100);
     const device = String(b.device || "").slice(0, 64);
+    const notAi = b.type === "notai";
     if (!ID_RE.test(channelId) || !VID_RE.test(videoId) || device.length < 8) return json({ error: "invalid" }, 400);
 
     // per-device daily limit (device ID is hashed; nothing identifying is stored)
@@ -31,12 +32,12 @@ export default {
     await env.LIMITS.put(rlKey, String(used + 1), { expirationTtl: 86400 });
 
     // one report per device per channel
-    const dupKey = `dup:${channelId}:${dev}`;
+    const dupKey = `dup:${notAi ? "n" : "r"}:${channelId}:${dev}`;
     if (await env.LIMITS.get(dupKey)) return json({ ok: true, duplicate: true });
     await env.LIMITS.put(dupKey, "1", { expirationTtl: 60 * 60 * 24 * 365 });
 
     // existing issue for this channel?
-    const q = encodeURIComponent(`repo:${env.REPO} is:issue in:title ${channelId}`);
+    const q = encodeURIComponent(`repo:${env.REPO} is:issue in:title ${channelId} ${notAi ? "label:not-ai" : "-label:not-ai"}`);
     const found = await gh(env, `/search/issues?q=${q}&per_page=1`);
     const issue = found.items && found.items[0];
     const video = `https://www.youtube.com/watch?v=${videoId}`;
@@ -44,19 +45,20 @@ export default {
     if (issue) {
       if (issue.state === "closed") return json({ ok: true, status: issue.labels.some(l => l.name === "approved") ? "already listed" : "previously reviewed" });
       await gh(env, `/repos/${env.REPO}/issues/${issue.number}/comments`, "POST",
-        { body: `Another report from the app. Example video: ${video}` });
+        { body: notAi ? `Another report from the app: this channel is NOT AI. Example video: ${video}` : `Another report from the app. Example video: ${video}` });
       return json({ ok: true, issue: issue.number, status: "added to existing report" });
     }
 
     const created = await gh(env, `/repos/${env.REPO}/issues`, "POST", {
-      title: `AI channel: ${name || channelId} (${channelId})`,
-      labels: ["report"],
+      title: `${notAi ? "Not AI" : "AI channel"}: ${name || channelId} (${channelId})`,
+      labels: [notAi ? "not-ai" : "report"],
       body: [
         `Channel name: ${name}`,
         `Channel: https://www.youtube.com/channel/${channelId}`,
         `Example video: ${video}`,
         ``,
-        `Reported anonymously from RealTube. Maintainers: check the video, then label \`approved\` or \`rejected\`.`,
+        notAi ? `A RealTube user says this channel is NOT AI (it was hidden or tagged for them). Reply /approve to always show it, or /reject.`
+              : `Reported anonymously from RealTube. Reply /approve or /reject after checking the video.`,
       ].join("\n"),
     });
     return json({ ok: true, issue: created.number, status: "reported" });

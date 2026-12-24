@@ -5,6 +5,10 @@
   review.py add    <issue>   add the issue's channel to list.txt and close it
   review.py reject <issue>   close the issue as rejected
 
+Report issues (label "report"): /approve adds the channel to list.txt. Channels reported by 3+ people are kept
+in probable.txt while the report is open. "Not AI" issues (label "not-ai"): /approve adds the channel to
+allow.txt (apps always show it) and takes it off list.txt / probable.txt.
+
 Needs GH_TOKEN and GITHUB_REPOSITORY. AUTO_APPROVE=off turns automatic approval off.
 """
 import json, os, re, subprocess, sys, urllib.request
@@ -52,6 +56,49 @@ def issue_info(num):
     videos = list(dict.fromkeys(VID_RE.findall(allt)))
     reports = 1 + sum(1 for c in comments if (c["body"] or "").startswith("Another report from the app"))
     return issue, comments, cid, (handles[0] if handles else None), name, videos, reports
+
+
+HEADERS = {
+    "probable.txt": "# Channels several RealTube users reported as AI that are still waiting for review.\n# Apps may tag or hide these as \"probably AI\". Maintained automatically.\n",
+    "allow.txt": "# Channels reviewed and found NOT to be AI. Apps always show these, even if another list has them.\n# Format: <channel ID> @<handle>  # <name>\n",
+}
+
+
+def read_lines(path):
+    try:
+        return open(path, encoding="utf-8").read().splitlines()
+    except FileNotFoundError:
+        return HEADERS.get(path, "").splitlines()
+
+
+def set_entry(path, key, line, present):
+    """Adds (present=True) or removes the line for channel `key` in a list file. Returns True if changed."""
+    if not key:
+        return False
+    lines = read_lines(path)
+    has = [l for l in lines if not l.startswith("#") and key.lower() in l.lower()]
+    if present and has:
+        return False
+    if not present and not has:
+        return False
+    lines = lines + [re.sub(r"[\r\n]", " ", line)] if present else [l for l in lines if l not in has]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return True
+
+
+def commit(msg, paths):
+    for cmd in (["git", "config", "user.name", "list-bot"], ["git", "config", "user.email", "list-bot@users.noreply.github.com"],
+                ["git", "add", *paths], ["git", "commit", "-m", msg], ["git", "pull", "--rebase", "-q"], ["git", "push", "-q"]):
+        subprocess.run(cmd, check=True)
+
+
+def entry_line(cid, handle, name):
+    return " ".join(x for x in [cid, "@" + handle if handle else None] if x) + (f" # {name}" if name else "")
+
+
+def labels_of(issue):
+    return [l["name"] for l in issue.get("labels", [])]
 
 
 def check_video(vid):
@@ -104,7 +151,11 @@ def add_labels(num, labels):
 
 def check(num):
     issue, comments, cid, handle, name, videos, reports = issue_info(num)
-    if issue["state"] != "open" or "report" not in [l["name"] for l in issue.get("labels", [])]:
+    if issue["state"] != "open":
+        return
+    if "not-ai" in labels_of(issue):
+        return check_notai(num, issue, comments, cid, handle, name, reports)
+    if "report" not in labels_of(issue):
         return
     signals, notes, owner_ids = set(), [], set()
     for vid in videos[:3]:
@@ -144,6 +195,21 @@ def check(num):
     add_labels(num, labels)
     if auto:
         add(num, cid=cid, handle=handle)
+    elif reports >= 3 and cid and set_entry("probable.txt", cid, entry_line(cid, handle, name), True):
+        commit(f"Probable: {cid} ({reports} reports, #{num})", ["probable.txt"])
+
+
+def check_notai(num, issue, comments, cid, handle, name, requests):
+    lists = on_lists(cid, handle)
+    ours = [f for f in ("list.txt", "probable.txt") if any(cid and cid in l for l in read_lines(f))]
+    lines = [f"**Someone says this channel is NOT AI** ({requests} request{'s' if requests != 1 else ''})", "",
+             f"Channel: {name or '?'}" + (f" · `{cid}`" if cid else "") + (f" · [channel](https://www.youtube.com/channel/{cid})" if cid else ""), "",
+             "- On our lists: " + (", ".join(ours) if ours else "no"),
+             "- On other AI lists: " + (", ".join(lists) if lists else "no"), "",
+             "Reply **/approve** to put it on the allow list (RealTube always shows it, even if another list has it) "
+             "and take it off our lists, or **/reject** to close."]
+    upsert_comment(num, comments, "\n".join(lines))
+    add_labels(num, ["needs-review"])
 
 
 def add(num, cid=None, handle=None):
@@ -153,17 +219,17 @@ def add(num, cid=None, handle=None):
         gh(f"/issues/{num}/comments", {"body": "Could not find a channel ID (UC…) or @handle in this issue. Add one, then reply /approve again."}, "POST")
         return
     key = cid or "@" + handle
-    lst = open("list.txt", encoding="utf-8").read()
-    if key.lower() not in lst.lower():
-        line = " ".join(x for x in [cid, "@" + handle if handle else None] if x) + (f" # {name}" if name else "")
-        with open("list.txt", "a", encoding="utf-8") as f:
-            f.write(re.sub(r"[\r\n]", " ", line) + "\n")
-        for cmd in (["git", "config", "user.name", "list-bot"], ["git", "config", "user.email", "list-bot@users.noreply.github.com"],
-                    ["git", "commit", "-am", f"Add {key} (#{num})"], ["git", "pull", "--rebase", "-q"], ["git", "push", "-q"]):
-            subprocess.run(cmd, check=True)
-        msg = "Added to the list. RealTube users pick it up within 12 hours."
+    line = entry_line(cid, handle, name)
+    if "not-ai" in labels_of(issue):
+        changed = [f for f, present in (("allow.txt", True), ("list.txt", False), ("probable.txt", False)) if set_entry(f, key, line, present)]
+        if changed:
+            commit(f"Allow {key} (#{num})", changed)
+        msg = "Added to the allow list. RealTube shows this channel to everyone again within 12 hours."
     else:
-        msg = "Already on the list."
+        changed = [f for f, present in (("list.txt", True), ("probable.txt", False)) if set_entry(f, key, line, present)]
+        if changed:
+            commit(f"Add {key} (#{num})", changed)
+        msg = "Added to the list. RealTube users pick it up within 12 hours." if "list.txt" in changed else "Already on the list."
     done_label(num)
     gh(f"/issues/{num}/labels", {"labels": ["approved"]}, "POST")
     gh(f"/issues/{num}/comments", {"body": msg}, "POST")
@@ -179,6 +245,9 @@ def done_label(num):
 
 def reject(num):
     done_label(num)
+    issue, _, cid, _, _, _, _ = issue_info(num)
+    if "not-ai" not in labels_of(issue) and cid and set_entry("probable.txt", cid, "", False):
+        commit(f"Rejected {cid} (#{num})", ["probable.txt"])
     gh(f"/issues/{num}/labels", {"labels": ["rejected"]}, "POST")
     gh(f"/issues/{num}", {"state": "closed", "state_reason": "not_planned"}, "PATCH")
 

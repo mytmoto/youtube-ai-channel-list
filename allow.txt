@@ -1,0 +1,2 @@
+# Channels reviewed and found NOT to be AI. Apps always show these, even if another list has them.
+# Format: <channel ID> @<handle>  # <name>

@@ -5,6 +5,8 @@ Any app, browser extension or blocklist may use it (see License). It is the buil
 
 - List file: [`list.txt`](list.txt) – one channel per line, by channel ID (exact match, no false hits on look-alike names)
 - Raw URL for apps: `https://raw.githubusercontent.com/mytmoto/youtube-ai-channel-list/main/list.txt`
+- [`probable.txt`](probable.txt) – channels reported by 3 or more people that are still waiting for review ("probably AI"; RealTube tags these unless you choose to hide them)
+- [`allow.txt`](allow.txt) – channels reviewed and found **not** to be AI; apps should always show these, even when another list has them
 
 ## What belongs on the list
 
@@ -39,7 +41,7 @@ If YouTube labels the video as AI, or the channel is already confirmed on AiSLis
 
 This works from the GitHub mobile app, and adding the `approved` or `rejected` label does the same. Labels like `many-reports` and `ai-in-description` help you pick the clearest cases first.
 To turn automatic approval off, add a repository variable `AUTO_APPROVE` = `off` (Settings → Secrets and variables → Actions → Variables).
-If a channel was added by mistake, open a report saying so; removing its line from `list.txt` takes it off the list for everyone.
+**"Not AI" requests.** When a RealTube user presses *Not AI* on a hidden or tagged channel, an issue labelled `not-ai` opens (or gets another request). `/approve` there puts the channel on `allow.txt` and takes it off `list.txt` and `probable.txt`; `/reject` closes it.
 
 ## License
 
