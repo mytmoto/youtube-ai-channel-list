@@ -101,10 +101,11 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 // Channels scoring >= PROBABLE_AT are published at /probable.txt, which every RealTube downloads.
 // Needs a Workers AI binding named AI. Free plan: 10,000 neurons/day; DAILY_CAP keeps us inside it.
 // ---------------------------------------------------------------------------------------------
-const DAILY_CAP = 400;           // AI scorings per day (all users together)
+const DAILY_CAP = 200;           // AI scorings per day (all users together)
 const PER_DEVICE_SCORES = 150;   // requests per device per day
 const PROBABLE_AT = 80;
-const MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
+const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const SC = "sc2:";              // cache key prefix (bump to re-score everything)
 
 async function score(req, env, url) {
   let channelId, device;
@@ -117,7 +118,7 @@ async function score(req, env, url) {
   }
   if (!ID_RE.test(channelId)) return json({ error: "invalid" }, 400);
 
-  const cached = await env.LIMITS.get(`sc:${channelId}`, "json");
+  const cached = await env.LIMITS.get(`${SC}${channelId}`, "json");
   if (cached) return json({ ...cached, cached: true });
 
   const ip = req.headers.get("cf-connecting-ip") || "";
@@ -130,10 +131,10 @@ async function score(req, env, url) {
   if (!feed) return json({ ok: false, error: "feed unavailable" }, 502);
 
   let ai = { score: 0, reason: "not scored" };
-  try { ai = await askModel(env, feed); } catch (e) { ai = { score: 0, reason: "model error" }; }
+  try { ai = await askModel(env, feed); } catch (e) { return json({ ok: false, error: "model error: " + String(e.message || e).slice(0, 80) }, 502); }
   const result = { ok: true, channelId, name: feed.name, score: ai.score, reason: ai.reason,
     ageDays: feed.ageDays, perDay: feed.perDay, scoredAt: day };
-  await env.LIMITS.put(`sc:${channelId}`, JSON.stringify(result), { expirationTtl: 60 * 60 * 24 * 30 });
+  await env.LIMITS.put(`${SC}${channelId}`, JSON.stringify(result), { expirationTtl: 60 * 60 * 24 * 30 });
   if (ai.score >= PROBABLE_AT) {
     await env.LIMITS.put(`p:${channelId}`, `${ai.score} ${feed.name}`.slice(0, 120), { expirationTtl: 60 * 60 * 24 * 90 });
     await env.LIMITS.delete("probable_txt");
@@ -191,20 +192,23 @@ async function askModel(env, feed) {
         "Strong signs: very new channel with many uploads, several uploads a day, formulaic or clickbait titles, " +
         "'what if' / fake history / fake animal or baby / Bible-story / AI music or AI cover channels, descriptions " +
         "naming AI tools. Normal human creators, news outlets, music labels and established channels are NOT AI farms. " +
-        "Be conservative: only give 80+ when you are quite sure." },
+        "Be conservative: only give 80+ when you are quite sure. Answer with JSON only: " +
+        "{\"score\": <0-100>, \"reason\": \"<at most 20 words>\"}." },
       { role: "user", content: facts },
     ],
     response_format: { type: "json_schema", json_schema: { type: "object",
       properties: { score: { type: "integer", minimum: 0, maximum: 100 }, reason: { type: "string" } },
       required: ["score", "reason"] } },
-    max_tokens: 120,
+    max_tokens: 300,
   });
   let out = r && r.response;
+  let raw = typeof out === "string" ? out : JSON.stringify(out || {});
   if (typeof out === "string") { try { out = JSON.parse(out); } catch { out = null; } }
-  let score = Math.max(0, Math.min(100, parseInt(out && out.score, 10) || 0));
-  // established or slow channels are almost never AI farms; keep them out of the probable list
-  if (feed.ageDays !== null && feed.ageDays > 5 * 365 && score >= PROBABLE_AT) score = PROBABLE_AT - 1;
-  return { score, reason: String((out && out.reason) || "").slice(0, 160) };
+  let score = out && out.score !== undefined ? parseInt(out.score, 10) : parseInt((raw.match(/"score"\s*:\s*(\d+)/) || [])[1], 10);
+  if (isNaN(score)) throw new Error("unreadable model answer");
+  score = Math.max(0, Math.min(100, score));
+  const reason = (out && out.reason) || (raw.match(/"reason"\s*:\s*"([^"]*)/) || [])[1] || "";
+  return { score, reason: String(reason).slice(0, 160) };
 }
 
 async function probableList(env) {
