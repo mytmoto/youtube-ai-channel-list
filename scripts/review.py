@@ -174,11 +174,23 @@ def check(num):
     if cid and owner_ids and cid not in owner_ids:
         notes.append(f"- ⚠️ the video's channel ({', '.join(owner_ids)}) doesn't match the reported channel")
     lists = on_lists(cid, handle)
+    checker = None
+    if cid:
+        try:
+            checker = json.loads(http("https://ai-channel-list-relay.mytguy.workers.dev/score?id=" + cid, token=False))
+        except Exception:
+            checker = None
     strong = "yt" in signals or "AiSList (confirmed)" in lists
     lines = [f"**Automatic check** ({reports} report{'s' if reports != 1 else ''})", ""]
     lines.append(f"Channel: {name or '?'}" + (f" · [@{handle}](https://www.youtube.com/@{handle})" if handle else "") + (f" · `{cid}`" if cid else ""))
     lines += ["", *notes]
     lines.append("- Other AI lists: " + (", ".join(lists) if lists else "not on AiSList or DeSlop"))
+    if checker and checker.get("ok"):
+        age = checker.get("ageDays")
+        rate = checker.get("perDay")
+        lines.append(f"- AI checker: **{checker.get('score')}/100** – {checker.get('reason') or 'no reason given'}"
+                     + (f" (channel {age} days old" if age is not None else "")
+                     + (f", {rate} uploads/day)" if rate is not None else (")" if age is not None else "")))
     auto = os.environ.get("AUTO_APPROVE", "on").lower() != "off" and strong
     if auto:
         why = "YouTube itself labels it as AI" if "yt" in signals else "it's already confirmed on AiSList"
