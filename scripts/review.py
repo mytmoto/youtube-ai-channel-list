@@ -11,7 +11,7 @@ allow.txt (apps always show it) and takes it off list.txt / probable.txt.
 
 Needs GH_TOKEN and GITHUB_REPOSITORY. AUTO_APPROVE=off turns automatic approval off.
 """
-import json, os, re, subprocess, sys, urllib.request
+import json, os, random, re, subprocess, sys, time, urllib.request
 
 REPO = os.environ["GITHUB_REPOSITORY"]
 API = "https://api.github.com/repos/" + REPO
@@ -87,10 +87,27 @@ def set_entry(path, key, line, present):
     return True
 
 
-def commit(msg, paths):
-    for cmd in (["git", "config", "user.name", "list-bot"], ["git", "config", "user.email", "list-bot@users.noreply.github.com"],
-                ["git", "add", *paths], ["git", "commit", "-m", msg], ["git", "pull", "--rebase", "-q"], ["git", "push", "-q"]):
-        subprocess.run(cmd, check=True)
+def git(*args, check=True):
+    return subprocess.run(["git", *args], check=check, capture_output=True, text=True)
+
+
+def apply_and_push(msg, changes):
+    """changes: [(file, key, line, present)]. Applies them on top of the latest main and pushes.
+    If another run pushed first, starts over from the new main (up to 5 tries). Returns the files changed."""
+    git("config", "user.name", "list-bot")
+    git("config", "user.email", "list-bot@users.noreply.github.com")
+    for attempt in range(5):
+        git("fetch", "-q", "origin", "main")
+        git("reset", "-q", "--hard", "origin/main")
+        changed = [f for f, key, line, present in changes if set_entry(f, key, line, present)]
+        if not changed:
+            return []
+        git("add", *changed)
+        git("commit", "-q", "-m", msg)
+        if git("push", "-q", "origin", "HEAD:main", check=False).returncode == 0:
+            return changed
+        time.sleep(2 + attempt * 3 + random.random() * 3)
+    raise RuntimeError("could not push after 5 tries")
 
 
 def entry_line(cid, handle, name):
@@ -207,8 +224,8 @@ def check(num):
     add_labels(num, labels)
     if auto:
         add(num, cid=cid, handle=handle)
-    elif reports >= 3 and cid and set_entry("probable.txt", cid, entry_line(cid, handle, name), True):
-        commit(f"Probable: {cid} ({reports} reports, #{num})", ["probable.txt"])
+    elif reports >= 3 and cid:
+        apply_and_push(f"Probable: {cid} ({reports} reports, #{num})", [("probable.txt", cid, entry_line(cid, handle, name), True)])
 
 
 def check_notai(num, issue, comments, cid, handle, name, requests):
@@ -233,14 +250,10 @@ def add(num, cid=None, handle=None):
     key = cid or "@" + handle
     line = entry_line(cid, handle, name)
     if "not-ai" in labels_of(issue):
-        changed = [f for f, present in (("allow.txt", True), ("list.txt", False), ("probable.txt", False)) if set_entry(f, key, line, present)]
-        if changed:
-            commit(f"Allow {key} (#{num})", changed)
+        apply_and_push(f"Allow {key} (#{num})", [("allow.txt", key, line, True), ("list.txt", key, line, False), ("probable.txt", key, line, False)])
         msg = "Added to the allow list. RealTube shows this channel to everyone again within 12 hours."
     else:
-        changed = [f for f, present in (("list.txt", True), ("probable.txt", False)) if set_entry(f, key, line, present)]
-        if changed:
-            commit(f"Add {key} (#{num})", changed)
+        changed = apply_and_push(f"Add {key} (#{num})", [("list.txt", key, line, True), ("probable.txt", key, line, False)])
         msg = "Added to the list. RealTube users pick it up within 12 hours." if "list.txt" in changed else "Already on the list."
     done_label(num)
     gh(f"/issues/{num}/labels", {"labels": ["approved"]}, "POST")
@@ -258,8 +271,8 @@ def done_label(num):
 def reject(num):
     done_label(num)
     issue, _, cid, _, _, _, _ = issue_info(num)
-    if "not-ai" not in labels_of(issue) and cid and set_entry("probable.txt", cid, "", False):
-        commit(f"Rejected {cid} (#{num})", ["probable.txt"])
+    if "not-ai" not in labels_of(issue) and cid:
+        apply_and_push(f"Rejected {cid} (#{num})", [("probable.txt", cid, "", False)])
     gh(f"/issues/{num}/labels", {"labels": ["rejected"]}, "POST")
     gh(f"/issues/{num}", {"state": "closed", "state_reason": "not_planned"}, "PATCH")
 
