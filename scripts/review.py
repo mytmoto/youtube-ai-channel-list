@@ -223,7 +223,7 @@ def check(num):
     labels.append("auto-approved" if auto else "needs-review")
     add_labels(num, labels)
     if auto:
-        add(num, cid=cid, handle=handle)
+        add(num, cid=cid, handle=handle, auto=True)
     elif reports >= 3 and cid:
         apply_and_push(f"Probable: {cid} ({reports} reports, #{num})", [("probable.txt", cid, entry_line(cid, handle, name), True)])
 
@@ -241,8 +241,11 @@ def check_notai(num, issue, comments, cid, handle, name, requests):
     add_labels(num, ["needs-review"])
 
 
-def add(num, cid=None, handle=None):
+def add(num, cid=None, handle=None, auto=False):
     issue, comments, c2, h2, name, _, _ = issue_info(num)
+    if issue["state"] == "closed" and not auto:
+        print(f"#{num} is already closed; ignoring /approve")
+        return
     cid, handle = cid or c2, handle or h2
     if not cid and not handle:
         gh(f"/issues/{num}/comments", {"body": "Could not find a channel ID (UC…) or @handle in this issue. Add one, then reply /approve again."}, "POST")
@@ -269,8 +272,11 @@ def done_label(num):
 
 
 def reject(num):
-    done_label(num)
     issue, _, cid, _, _, _, _ = issue_info(num)
+    if issue["state"] == "closed":
+        print(f"#{num} is already closed; ignoring /reject")
+        return
+    done_label(num)
     if "not-ai" not in labels_of(issue) and cid:
         apply_and_push(f"Rejected {cid} (#{num})", [("probable.txt", cid, "", False)])
     gh(f"/issues/{num}/labels", {"labels": ["rejected"]}, "POST")
